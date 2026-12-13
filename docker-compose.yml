@@ -20,6 +20,7 @@ services:
       - ./data/uploads:/app/uploads    # 上传文件
       - ./data/models:/app/models      # Whisper 模型缓存
       - ./data/note_results:/app/note_results  # 笔记导出
+      - ./data/config:/app/config      # 下载器 Cookie 等配置
     expose:
       - "${BACKEND_PORT}"
     restart: on-failure:3

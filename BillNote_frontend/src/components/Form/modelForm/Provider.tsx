@@ -34,6 +34,7 @@ const Provider = () => {
                 Icon={provider.logo}
                 id={provider.id}
                 enable={provider.enabled}
+                type={provider.type}
               />
             )
           })}

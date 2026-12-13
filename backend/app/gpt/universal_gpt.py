@@ -157,6 +157,9 @@ class UniversalGPT(GPT):
     @staticmethod
     def _is_retryable_error(exc: Exception) -> bool:
         raw = str(exc).lower()
+        # 上游账号池无可用账号，重试只会在同一个空池上打转，直接失败
+        if any(token in raw for token in ("no usable account", "no healthy account", "account pool")):
+            return False
         retryable_tokens = (
             "error code: 524",
             "bad_response_status_code",

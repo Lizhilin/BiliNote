@@ -13,6 +13,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 
 import { Info, Loader2, Plus } from 'lucide-react'
+import toast from 'react-hot-toast'
 import { Alert, AlertDescription } from '@/components/ui/alert.tsx'
 import { generateNote } from '@/services/note.ts'
 import { uploadFile } from '@/services/upload.ts'
@@ -238,9 +239,14 @@ const NoteForm = () => {
           values.video_url = cleaned
         }
       }
+      const selectedModel = modelList.find(m => m.model_name === values.model_name)
+      if (!selectedModel) {
+        toast.error('所选模型已失效，请重新选择模型')
+        return
+      }
       const payload = {
         ...values,
-        provider_id: modelList.find(m => m.model_name === values.model_name)!.provider_id,
+        provider_id: selectedModel.provider_id,
         task_id: currentTaskId || '',
       }
       if (currentTaskId) {

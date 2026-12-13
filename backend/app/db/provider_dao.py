@@ -123,7 +123,9 @@ def delete_provider(id: str):
             db.delete(provider)
             db.commit()
             logger.info(f"Provider deleted successfully. id: {id}")
+        return True
     except Exception as e:
         logger.error(f"Failed to delete provider: {e}")
+        raise
     finally:
         db.close()

@@ -73,8 +73,12 @@ async function deployFrontend(isFull) {
 
 async function deployBackend(isFull) {
   if (isFull) {
-    log('--- 后端：全量构建（同步全部源码 + 重建 base） ---', 'blue');
-    await run('scp', ['-r', path.join(__dirname, 'backend').replace(/\\/g, '/') + '/', `${SERVER}:${REMOTE_DIR}/backend/`]);
+    log('--- 后端：全量构建（同步 app 与依赖清单 + 重建 base） ---', 'blue');
+    const backendDir = path.join(__dirname, 'backend')
+    // 不用 scp -r：Windows 下路径转义会导致命令成功但文件没传
+    await run('tar', ['czf', '/tmp/backend-src.tar.gz', '-C', backendDir, 'app', 'requirements.txt', 'Dockerfile.base', 'fix_execstack.py']);
+    await run('scp', ['/tmp/backend-src.tar.gz', `${SERVER}:/tmp/`]);
+    await ssh(`tar xzf /tmp/backend-src.tar.gz -C ${REMOTE_DIR}/backend/ && rm /tmp/backend-src.tar.gz`);
     await ssh(`cd ${REMOTE_DIR} && docker build -f ${REMOTE_DIR}/backend/Dockerfile.base -t bilinote-backend-base backend/ && docker-compose build backend && docker-compose up -d backend`);
   } else {
     log('--- 后端：同步 app 代码 ---', 'blue');

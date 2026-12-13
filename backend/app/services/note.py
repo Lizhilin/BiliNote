@@ -240,7 +240,7 @@ class NoteGenerator:
 
         except Exception as exc:
             logger.error(f"生成笔记流程异常 (task_id={task_id})：{exc}", exc_info=True)
-            self._update_status(task_id, TaskStatus.FAILED, message=str(exc))
+            self._handle_exception(task_id, exc)
             return None
 
     @staticmethod
@@ -290,6 +290,12 @@ class NoteGenerator:
         if not provider:
             logger.error(f"[get_gpt] 未找到模型供应商: provider_id={provider_id}")
             raise ProviderError(code=ProviderErrorEnum.NOT_FOUND,message=ProviderErrorEnum.NOT_FOUND.message)
+        if not provider.get("enabled"):
+            logger.error(f"[get_gpt] 模型供应商已禁用: provider_id={provider_id}")
+            raise ProviderError(
+                code=ProviderErrorEnum.WRONG_PARAMETER,
+                message="所选模型供应商已被禁用，请更换模型或启用该供应商",
+            )
         logger.info(f"创建 GPT 实例 {provider_id}")
         config = ModelConfig(
             api_key=provider["api_key"],
@@ -370,6 +376,10 @@ class NoteGenerator:
                 error_message = json.dumps(error_message, ensure_ascii=False)
             except:
                 error_message = str(error_message)
+        # 上游账号池无可用账号等网关错误，转成用户可读的提示，原始信息只留在日志
+        raw_error = str(error_message)
+        if any(token in raw_error.lower() for token in ("no usable account", "no healthy account", "account pool")):
+            error_message = "AI 服务暂时不可用（上游供应商暂无可用账号），请稍后重试或联系管理员"
         self._update_status(task_id, TaskStatus.FAILED, message=error_message)
 
     def _with_retry(self, func: Callable, task_id: str, desc: str, max_retries: int = 3, base_delay: float = 5.0) -> Any:

@@ -2,6 +2,7 @@ from typing import Optional
 from fastapi import APIRouter
 from pydantic import BaseModel
 
+from app.db.model_dao import get_models_by_provider
 from app.exceptions.provider import ProviderError
 from app.models.model_config import ModelConfig
 from app.services.model import ModelService
@@ -84,6 +85,24 @@ def update_provider(data: ProviderUpdateRequest):
         return R.success(msg='更新模型供应商成功',data={'id': provider_id})
     except Exception as e:
         print(e)
+        return R.error(msg=str(e))
+
+@router.post("/delete_provider/{id}")
+def delete_provider(id: str):
+    try:
+        provider = ProviderService.get_provider_by_id(id)
+        if not provider:
+            return R.error(msg='供应商不存在')
+        if provider.get('type') == 'built-in':
+            return R.error(msg='内置供应商不可删除')
+        models = get_models_by_provider(id)
+        if models:
+            return R.error(msg=f'该供应商下还有 {len(models)} 个模型，请先删除模型')
+
+        if not ProviderService.delete_provider(id):
+            return R.error(msg='删除供应商失败')
+        return R.success(msg='删除供应商成功', data={'id': id})
+    except Exception as e:
         return R.error(msg=str(e))
 
 @router.post('/connect_test')

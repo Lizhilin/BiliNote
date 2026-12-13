@@ -100,6 +100,8 @@ def chat(
     provider = ProviderService.get_provider_by_id(provider_id)
     if not provider:
         raise ValueError(f"未找到模型供应商: {provider_id}")
+    if not provider.get("enabled"):
+        raise ValueError("所选模型供应商已被禁用，请更换模型或启用该供应商")
 
     config = ModelConfig(
         api_key=provider["api_key"],
@@ -115,7 +117,7 @@ def chat(
     # 4. Tool calling 循环（最多 3 轮）
     max_rounds = 3
     for round_i in range(max_rounds):
-        response = gpt.client.chat.completions.create(
+        response = gpt.client.with_options(max_retries=2).chat.completions.create(
             model=gpt.model,
             messages=messages,
             tools=TOOLS,
@@ -149,7 +151,7 @@ def chat(
             })
 
     # 超过最大轮次，做最后一次不带 tools 的调用
-    response = gpt.client.chat.completions.create(
+    response = gpt.client.with_options(max_retries=2).chat.completions.create(
         model=gpt.model,
         messages=messages,
         temperature=0.7,

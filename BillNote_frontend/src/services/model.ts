@@ -18,6 +18,10 @@ export const testConnection = async (data: any) => {
   return await request.post('/connect_test', data)
 }
 
+export const deleteProviderById = async (id: string) => {
+  return await request.post(`/delete_provider/${id}`)
+}
+
 export const fetchModels = async (providerId: string) => {
   return await request.get('/model_list/' + providerId)
 }

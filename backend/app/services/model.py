@@ -41,9 +41,14 @@ class ModelService:
             return []
 
     @staticmethod
+    def _filter_enabled(raw_models: list) -> list:
+        enabled_ids = {p.id for p in get_enabled_providers()}
+        return [m for m in raw_models if m.get("provider_id") in enabled_ids]
+
+    @staticmethod
     def get_all_models(verbose: bool = False):
         try:
-            raw_models = get_all_models()
+            raw_models = ModelService._filter_enabled(get_all_models())
             if verbose:
                 print(f"所有模型列表: {raw_models}")
             return ModelService._format_models(raw_models)
@@ -53,7 +58,7 @@ class ModelService:
     @staticmethod
     def get_all_models_safe(verbose: bool = False):
         try:
-            raw_models = get_all_models()
+            raw_models = ModelService._filter_enabled(get_all_models())
             if verbose:
                 print(f"所有模型列表: {raw_models}")
             return ModelService._format_models(raw_models)
