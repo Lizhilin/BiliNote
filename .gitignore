@@ -327,3 +327,5 @@ cython_debug/
 # FFmpeg 构建文件（不应该提交到仓库）
 ffmpeg*/
 ffmpg*/
+# AI 协作文件（随 GitNexus 索引频繁变更，不入库）
+CLAUDE.md
