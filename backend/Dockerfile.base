@@ -18,7 +18,11 @@ ENV HF_ENDPOINT=https://hf-mirror.com
 WORKDIR /app
 
 COPY requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -i ${PIP_INDEX} -r requirements.txt
-
 COPY fix_execstack.py /tmp/fix_execstack.py
-RUN python3 /tmp/fix_execstack.py && rm /tmp/fix_execstack.py
+RUN pip install --no-cache-dir --no-compile -i ${PIP_INDEX} -r requirements.txt \
+ && python3 -B /tmp/fix_execstack.py \
+ && find /usr/local/lib/python3.11/site-packages \
+      -path '*/numpy/_core/tests' -prune -o \
+      -type d \( -name tests -o -name test \) -prune -exec rm -rf {} + \
+ && find /usr/local/lib/python3.11 -type d -name __pycache__ -prune -exec rm -rf {} + \
+ && rm -f /tmp/fix_execstack.py

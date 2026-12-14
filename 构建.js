@@ -31,6 +31,45 @@ function ssh(command) {
   return run('ssh', [SERVER, `"${command}"`]);
 }
 
+function runCapture(cmd, args) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn(cmd, args, { cwd: __dirname, shell: true });
+    let out = '', err = '';
+    proc.stdout.on('data', c => out += c);
+    proc.stderr.on('data', c => err += c);
+    proc.on('close', code => code === 0 ? resolve(out) : reject(new Error(err.trim() || `退出码: ${code}`)));
+    proc.on('error', reject);
+  });
+}
+
+function parseImageSizeMB(size) {
+  const m = /^([\d.]+)\s*(GB|MB|kB|B)$/i.exec(String(size).trim());
+  if (!m) return null;
+  const v = parseFloat(m[1]);
+  switch (m[2].toUpperCase()) {
+    case 'GB': return v * 1024;
+    case 'MB': return v;
+    case 'KB': return v / 1024;
+    default: return v / 1024 / 1024;
+  }
+}
+
+async function checkImageSize() {
+  try {
+    const size = (await runCapture('ssh', [SERVER, `"docker images --format '{{.Size}}' bilinote-backend:latest"`])).trim();
+    const mb = parseImageSizeMB(size);
+    if (mb === null) {
+      log(`  镜像体积: ${size}（无法解析，跳过阈值检查）`, 'yellow');
+    } else if (mb > 1536) {
+      log(`  ⚠ 镜像体积 ${size}，超过 1.5GB 阈值，检查 .dockerignore 与构建上下文是否混入运行数据`, 'yellow');
+    } else {
+      log(`  镜像体积: ${size}`, 'green');
+    }
+  } catch (err) {
+    log(`  镜像体积检查失败: ${err.message}`, 'yellow');
+  }
+}
+
 function packFrontend() {
   const frontendDir = path.join(__dirname, 'BillNote_frontend');
   return run('tar', [
@@ -72,20 +111,35 @@ async function deployFrontend(isFull) {
 }
 
 async function deployBackend(isFull) {
+  const backendDir = path.join(__dirname, 'backend');
+  // scp 走正斜杠，避免 Windows 反斜杠在 shell 下的转义问题
+  const dockerignore = path.join(__dirname, '.dockerignore').replace(/\\/g, '/');
+
   if (isFull) {
-    log('--- 后端：全量构建（同步 app 与依赖清单 + 重建 base） ---', 'blue');
-    const backendDir = path.join(__dirname, 'backend')
+    log('--- 后端：全量构建（同步源码与依赖清单 + 重建 base） ---', 'blue');
     // 不用 scp -r：Windows 下路径转义会导致命令成功但文件没传
-    await run('tar', ['czf', '/tmp/backend-src.tar.gz', '-C', backendDir, 'app', 'requirements.txt', 'Dockerfile.base', 'fix_execstack.py']);
+    await run('tar', ['czf', '/tmp/backend-src.tar.gz', '-C', backendDir,
+      'app', 'requirements.txt', 'Dockerfile.base', 'fix_execstack.py',
+      'main.py', 'ffmpeg_helper.py', 'events', 'fonts']);
     await run('scp', ['/tmp/backend-src.tar.gz', `${SERVER}:/tmp/`]);
+    await run('scp', [dockerignore, `${SERVER}:${REMOTE_DIR}/.dockerignore`]);
     await ssh(`tar xzf /tmp/backend-src.tar.gz -C ${REMOTE_DIR}/backend/ && rm /tmp/backend-src.tar.gz`);
     await ssh(`cd ${REMOTE_DIR} && docker build -f ${REMOTE_DIR}/backend/Dockerfile.base -t bilinote-backend-base backend/ && docker-compose build backend && docker-compose up -d backend`);
   } else {
     log('--- 后端：同步 app 代码 ---', 'blue');
-    const backendAppDir = path.join(__dirname, 'backend', 'app')
+    const backendAppDir = path.join(__dirname, 'backend', 'app');
     await run('tar', ['czf', '/tmp/backend-app.tar.gz', '-C', backendAppDir, '.']);
     await run('scp', ['/tmp/backend-app.tar.gz', `${SERVER}:/tmp/`]);
     await ssh(`tar xzf /tmp/backend-app.tar.gz -C ${REMOTE_DIR}/backend/app/ && rm /tmp/backend-app.tar.gz`);
+
+    // 根目录级后端文件单独打包：不要 tar 整个 backend/，否则会造出 backend/backend 嵌套副本
+    log('--- 后端：同步入口文件与资源 ---', 'blue');
+    await run('tar', ['czf', '/tmp/backend-root.tar.gz', '-C', backendDir,
+      'main.py', 'ffmpeg_helper.py', 'events', 'fonts']);
+    await run('scp', ['/tmp/backend-root.tar.gz', `${SERVER}:/tmp/`]);
+    await run('scp', [dockerignore, `${SERVER}:${REMOTE_DIR}/.dockerignore`]);
+    await ssh(`tar xzf /tmp/backend-root.tar.gz -C ${REMOTE_DIR}/backend/ && rm /tmp/backend-root.tar.gz`);
+
     log('--- 后端：远程构建 ---', 'blue');
     await ssh(`cd ${REMOTE_DIR} && docker-compose build backend && docker-compose up -d backend`);
   }
@@ -135,6 +189,7 @@ async function main() {
     }
     if (both || doBackend) {
       await deployBackend(isFull);
+      await checkImageSize();
     }
 
     // 清理悬空镜像 + 构建缓存（不影响正在运行的容器）

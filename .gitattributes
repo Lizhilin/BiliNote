@@ -1,0 +1,4 @@
+# 这两个文件必须保持 LF：Dockerfile 的 \ 续行和 .dockerignore 的模式匹配都不容忍 CRLF
+.dockerignore text eol=lf
+backend/Dockerfile* text eol=lf
+backend/*.sh text eol=lf

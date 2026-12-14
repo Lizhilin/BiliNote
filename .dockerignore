@@ -33,3 +33,12 @@ build/
 .env.local
 .env.*.local
 !.env.example
+
+# 2026-12-14 镜像瘦身
+data/
+backend/backend/
+backend/vector_db/
+backend/tests/
+backend/config/
+**/__pycache__/
+**/*.py[cod]
